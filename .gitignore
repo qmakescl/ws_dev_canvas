@@ -1,0 +1,11 @@
+# 비밀값 — 절대 커밋하지 않는다
+.env
+.env.*
+!.env.example
+.vercel/
+
+node_modules/
+.DS_Store
+# 내보낸 워크숍 자료는 저장소에 올리지 않는다
+*.csv
+exports/

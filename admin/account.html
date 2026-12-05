@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <title>기능 캔버스 — 내 계정</title>
+</head>
+<body>
+  <header id="topbar" class="topbar topbar--admin"></header>
+  <main class="page stack">
+    <h1>내 계정 <span class="muted" id="who" style="font-size: 1rem; font-weight: 500;"></span></h1>
+    <form class="panel stack" id="pw" novalidate>
+      <h2>비밀번호 변경</h2>
+      <div class="field"><label for="current">현재 비밀번호</label><input type="password" id="current" autocomplete="current-password"></div>
+      <div class="field"><label for="next">새 비밀번호</label><input type="password" id="next" autocomplete="new-password"><div class="hint">10자 이상, 아이디와 다르게. 바꾸면 다른 기기의 로그인이 모두 끊깁니다.</div></div>
+      <div class="field"><label for="next2">새 비밀번호 확인</label><input type="password" id="next2" autocomplete="new-password"></div>
+      <button class="btn btn--admin" type="submit">비밀번호 바꾸기</button>
+    </form>
+    <section class="panel">
+      <h2>최근 로그인 기록</h2>
+      <div class="table-wrap"><table class="table"><thead><tr><th>때</th><th>IP</th><th>결과</th></tr></thead><tbody id="logins"></tbody></table></div>
+    </section>
+  </main>
+  <script type="module">
+    import { api, h, $, showError, toast } from '/app/common.js';
+    import { requireAdmin, adminTopbar } from '/app/admin-common.js';
+    adminTopbar();
+    async function load() {
+      const me = await requireAdmin();
+      $('#who').textContent = me.username;
+      $('#logins').replaceChildren(...me.recent_logins.map((l) => h('tr', {},
+        h('td', {}, new Date(l.at).toLocaleString('ko-KR')), h('td', { class: 'small' }, l.ip),
+        h('td', {}, h('span', { class: `badge ${l.succeeded ? 'badge--adopt' : 'badge--hold'}` }, l.succeeded ? '성공' : '실패')))));
+    }
+    $('#pw').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if ($('#next').value !== $('#next2').value) return showError(new Error('새 비밀번호 두 칸이 달라요'));
+      try {
+        await api('/api/admin/session', { method: 'POST', body: { action: 'password', current: $('#current').value, next: $('#next').value } });
+        e.target.reset();
+        toast('비밀번호를 바꿨어요. 다른 기기의 로그인은 끊겼어요.');
+        load();
+      } catch (err) { showError(err); }
+    });
+    load().catch(showError);
+  </script>
+</body>
+</html>

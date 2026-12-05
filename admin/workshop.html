@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <title>기능 캔버스 — 워크숍 설정</title>
+  <style>
+    .settings { display: grid; gap: 16px; grid-template-columns: 1fr; }
+    @media (min-width: 960px) { .settings { grid-template-columns: 1fr 1fr; } }
+    .ex-list { list-style: none; padding: 0; margin: 0 0 12px; }
+    .ex-list li { display: flex; align-items: center; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .ex-list li span { flex: 1; font-weight: 600; }
+    .link-box { font-family: var(--font-mono); font-size: .9rem; background: var(--surface-2); padding: 10px 12px; border-radius: var(--radius); word-break: break-all; }
+  </style>
+</head>
+<body>
+  <header id="topbar" class="topbar topbar--admin"></header>
+  <main class="page page--wide stack">
+    <div class="row">
+      <h1 id="title" style="margin: 0;">워크숍 설정</h1>
+      <button class="icon-btn" id="rename" type="button" aria-label="워크숍 이름 바꾸기" title="이름 바꾸기">✎</button>
+      <span class="spacer"></span>
+      <a class="btn btn--admin" id="dash">대시보드 열기</a>
+    </div>
+    <div class="settings">
+      <section class="panel stack">
+        <h2>참가자 링크</h2>
+        <div class="link-box" id="link"></div>
+        <div class="row"><button class="btn btn--sm" id="copy" type="button">링크 복사</button><span class="muted small">진행 자료(Notion·슬라이드)에 이 링크를 넣거나 QR로 만들어 쓰세요.</span></div>
+        <h2 style="margin-top: 20px;">상태</h2>
+        <div>
+          <div class="switch"><div class="switch__text"><strong>작성 받기</strong><span class="muted small">끄면 참가자는 보기만 하고, 새로 입장할 수 없어요.</span></div><input type="checkbox" id="is_open" aria-label="작성 받기"></div>
+          <div class="switch"><div class="switch__text"><strong>결과 공개</strong><span class="muted small">켜면 입장한 참가자가 정리 결과(대표 이름·수·결론)를 볼 수 있어요. 닉네임과 원문은 보이지 않아요.</span></div><input type="checkbox" id="is_public" aria-label="결과 공개"></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>예시 대분류</h2>
+        <p class="muted small">참가자 화면에 ‘눌러서 추가’ 칩으로 보이는 제안이에요. 바꿔도 참가자가 이미 만든 대분류는 그대로예요.</p>
+        <ul class="ex-list" id="examples"></ul>
+        <form class="row" id="ex-add" style="flex-wrap: nowrap;">
+          <input type="text" id="ex-name" maxlength="20" placeholder="예시 추가" aria-label="추가할 예시 대분류">
+          <button class="btn" type="submit">추가</button>
+        </form>
+      </section>
+    </div>
+    <section class="panel">
+      <div class="row" style="margin-bottom: 8px;"><h2 style="margin: 0;">참가자</h2><span class="muted small" id="p-count"></span></div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>닉네임</th><th>만들고 싶은 서비스</th><th>대분류</th><th>포스트잇</th><th>마지막 활동</th><th></th></tr></thead>
+          <tbody id="people"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel panel--soft">
+      <h2>워크숍 삭제</h2>
+      <p class="muted small">참가자·대분류·포스트잇·정리 결과가 모두 지워지고 되돌릴 수 없어요. 필요하면 먼저 대시보드에서 내보내기를 하세요.</p>
+      <button class="btn btn--danger" id="delete" type="button">워크숍 삭제</button>
+    </section>
+  </main>
+  <script type="module" src="/app/admin-workshop.js"></script>
+</body>
+</html>

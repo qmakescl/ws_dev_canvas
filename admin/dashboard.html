@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>기능 캔버스 — 대시보드</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    body { background: var(--bg); }
+    .dash { padding: 16px; }
+    .kpis { display: flex; gap: 10px; flex-wrap: wrap; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 14px; min-width: 96px; }
+    .kpi b { display: block; font-size: 1.4rem; line-height: 1.2; }
+    .kpi span { color: var(--text-muted); font-size: .8rem; }
+    .bars { display: grid; grid-template-columns: max-content 1fr max-content; gap: 4px 10px; align-items: center; font-size: .85rem; margin-top: 12px; max-width: 640px; }
+    .bars i { display: block; height: 10px; border-radius: 3px; background: var(--note); box-shadow: inset 0 0 0 1px var(--note-edge); }
+
+    .toolbar { position: sticky; top: 56px; z-index: 25; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+      background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(6px); padding: 10px 0; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+    .toolbar input[type="text"], .toolbar select { width: auto; min-height: 36px; padding: 4px 10px; }
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; }
+    .seg button { border: 0; background: var(--surface); padding: 6px 12px; min-height: 36px; font: inherit; font-size: .88rem; cursor: pointer; color: var(--text); }
+    .seg button[aria-pressed="true"] { background: var(--admin); color: #fff; }
+    .check { display: inline-flex; gap: 6px; align-items: center; font-size: .88rem; font-weight: 500; margin: 0; cursor: pointer; }
+    .sel-info { font-size: .85rem; color: var(--admin); font-weight: 700; }
+
+    .board { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 16px; align-items: flex-start; min-height: 60vh; }
+    .col { flex: 0 0 300px; background: var(--surface-2); border-radius: var(--radius-l); border: 1px solid var(--border); display: flex; flex-direction: column; max-height: calc(100vh - 150px); }
+    .col.is-selected { outline: 3px solid var(--admin); }
+    .col.is-drop { outline: 3px dashed var(--admin); }
+    .col__head { padding: 10px 10px 8px; border-bottom: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-l) var(--radius-l) 0 0; border-top: 6px solid var(--note); }
+    .col__title { display: flex; align-items: center; gap: 4px; }
+    .col__name { flex: 1; min-width: 0; font-weight: 800; font-size: 1.05rem; text-align: left; background: none; border: 0; padding: 2px 4px; border-radius: 4px; cursor: pointer; color: var(--text); font-family: inherit; }
+    .col__name:hover { background: var(--surface-2); }
+    .col__aud { margin-top: 6px; }
+    .col__members { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .member { font-size: .76rem; border: 1px solid var(--border); background: var(--surface-2); border-radius: 999px; padding: 1px 8px; cursor: pointer; color: var(--text); font-family: inherit; }
+    .member:hover { border-color: var(--admin); }
+    .member.is-pinned { border-color: color-mix(in srgb, var(--admin) 50%, var(--border)); }
+    .col__body { padding: 10px; overflow-y: auto; display: grid; gap: 10px; }
+
+    .card { position: relative; background: var(--note); border-radius: 4px 4px 12px 4px; padding: 10px 10px 8px 40px; box-shadow: 0 1px 0 var(--note-edge), 0 6px 14px -8px rgba(0,0,0,.25); }
+    .card[draggable="true"] { cursor: grab; }
+    .card.is-selected { outline: 3px solid var(--admin); }
+    .card.is-drop { outline: 3px dashed var(--admin); }
+    .card.is-hidden { opacity: .45; }
+    .card__check { position: absolute; left: 12px; top: 12px; margin: 0; width: 18px; height: 18px; accent-color: var(--admin); }
+    .card__title { font-weight: 750; line-height: 1.35; }
+    .card__body { font-size: .84rem; margin-top: 2px; color: color-mix(in srgb, var(--text) 78%, transparent); white-space: pre-line; }
+    .card__meta { font-size: .74rem; margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: color-mix(in srgb, var(--text) 62%, transparent); }
+    .card__tools { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
+    .card__tools select { width: auto; min-height: 28px; padding: 0 6px; font-size: .78rem; border-radius: 6px; background: color-mix(in srgb, var(--surface) 70%, transparent); }
+    .mini { min-height: 28px; padding: 0 8px; font-size: .78rem; border-radius: 6px; border: 1px solid var(--note-edge); background: color-mix(in srgb, var(--surface) 70%, transparent); cursor: pointer; color: var(--text); font-family: inherit; }
+    .mini:hover { background: var(--surface); }
+    .group { box-shadow: 4px 4px 0 -1px var(--note), 4px 4px 0 0 var(--note-edge), 8px 8px 0 -1px var(--note), 8px 8px 0 0 var(--note-edge), 0 8px 18px -8px rgba(0,0,0,.3); margin-right: 8px; margin-bottom: 8px; }
+    .group__label { font-weight: 800; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; font: inherit; font-weight: 800; color: var(--text); }
+    .group__label:hover { text-decoration: underline; }
+    .group__list { margin-top: 8px; display: grid; gap: 6px; }
+    .member-note { background: color-mix(in srgb, var(--surface) 75%, transparent); border-radius: 6px; padding: 6px 8px; font-size: .84rem; }
+    .member-note.is-hidden { opacity: .5; }
+    .member-note__row { display: flex; gap: 6px; align-items: flex-start; }
+    .member-note__row > div { flex: 1; min-width: 0; }
+
+    .lanes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; align-items: start; }
+    .lane { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-l); padding: 12px; }
+    .lane h2 { display: flex; align-items: center; gap: 8px; }
+    .lane .card { margin-top: 8px; padding-left: 10px; }
+    .person { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-l); padding: 14px; }
+    .person__cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+    .person__cat h3 { font-size: .92rem; display: flex; gap: 6px; align-items: center; }
+    .person__cat .card { padding-left: 10px; margin-top: 6px; }
+
+    /* 발표 모드: 편집 도구·닉네임을 숨기고 글자를 키운다 */
+    body.present .ctl, body.present .nick, body.present .card__check, body.present .toolbar, body.present .topbar, body.present #summary, body.present #memo-panel { display: none !important; }
+    body.present { font-size: 19px; }
+    body.present .col { flex-basis: 320px; max-height: none; }
+    body.present .board { min-height: auto; }
+    body.present .card { padding-left: 12px; }
+    body.present .present-head { display: flex !important; }
+    .present-head { display: none; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .present-head h1 { margin: 0; }
+  </style>
+</head>
+<body>
+  <header id="topbar" class="topbar topbar--admin"></header>
+  <main class="dash">
+    <div class="present-head"><h1 id="present-title"></h1><span class="spacer"></span><button class="btn btn--sm" id="present-exit" type="button">발표 모드 끝내기 (Esc)</button></div>
+
+    <section id="summary" class="panel" style="padding: 14px; margin-bottom: 12px;">
+      <div class="kpis" id="kpis"></div>
+      <details style="margin-top: 8px;"><summary class="small muted">대분류별 포스트잇 수</summary><div class="bars" id="bars"></div></details>
+    </section>
+
+    <div class="toolbar" role="toolbar" aria-label="대시보드 도구">
+      <div class="seg" role="group" aria-label="보기">
+        <button type="button" data-view="columns" aria-pressed="true">대분류별</button>
+        <button type="button" data-view="people" aria-pressed="false">사람별</button>
+        <button type="button" data-view="decisions" aria-pressed="false">결론별</button>
+      </div>
+      <input type="text" id="q" placeholder="글자 검색" aria-label="글자 검색">
+      <select id="who" aria-label="닉네임으로 거르기"><option value="">모든 참가자</option></select>
+      <select id="aud" aria-label="대상 사용자로 거르기"></select>
+      <label class="check"><input type="checkbox" id="loose"> 묶지 않은 것만</label>
+      <span class="spacer"></span>
+      <span class="sel-info" id="sel-info"></span>
+      <button class="btn btn--sm btn--admin" id="merge" type="button" disabled>합치기</button>
+      <button class="btn btn--sm" id="clear" type="button" hidden>선택 해제</button>
+      <button class="btn btn--sm" id="undo" type="button" disabled>↶ 되돌리기</button>
+      <button class="btn btn--sm" id="present" type="button">발표 모드</button>
+      <a class="btn btn--sm" id="csv">CSV</a>
+      <a class="btn btn--sm" id="md">MD</a>
+      <button class="btn btn--sm btn--ghost" id="refresh" type="button" title="새로고침">⟳ <span class="small muted" id="updated"></span></button>
+    </div>
+
+    <details id="memo-panel" class="panel" style="padding: 12px 16px; margin-bottom: 14px;">
+      <summary><strong>결론 메모</strong> <span class="muted small" id="memo-state"></span></summary>
+      <textarea id="memo" maxlength="2000" rows="4" style="margin-top: 10px;" placeholder="오늘 정리한 결론, 다음에 할 일 — 결과를 공개하면 참가자도 봅니다"></textarea>
+      <div class="row" style="margin-top: 8px;"><button class="btn btn--sm btn--admin" id="memo-save" type="button">메모 저장</button></div>
+    </details>
+
+    <div id="view"></div>
+  </main>
+  <script type="module" src="/app/dashboard.js"></script>
+</body>
+</html>

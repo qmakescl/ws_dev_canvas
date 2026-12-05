@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <title>기능 캔버스 — 워크숍</title>
+</head>
+<body>
+  <header id="topbar" class="topbar topbar--admin"></header>
+  <main class="page page--wide stack">
+    <div class="row">
+      <h1 style="margin: 0;">워크숍</h1>
+      <span class="spacer"></span>
+      <button class="btn btn--admin" id="new" type="button">＋ 새 워크숍</button>
+    </div>
+    <div class="panel table-wrap" style="padding: 0;">
+      <table class="table">
+        <thead><tr><th>이름</th><th>코드</th><th>참가자</th><th>포스트잇</th><th>작성</th><th>결과</th><th>만든 날</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="muted small">워크숍이 끝나면 7일 안에 설정 화면에서 삭제해 주세요(참가자 자료가 함께 지워집니다).</p>
+  </main>
+  <script type="module" src="/app/admin-workshops.js"></script>
+</body>
+</html>

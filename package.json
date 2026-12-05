@@ -1,0 +1,20 @@
+{
+  "name": "ws-dev-canvas",
+  "private": true,
+  "version": "0.1.0",
+  "description": "기능 캔버스 — 워크숍 참가자가 만들고 싶은 웹서비스 기능을 포스트잇처럼 적고, 진행자가 대시보드에서 모아 정리한다",
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "dev": "node scripts/dev-server.js",
+    "test": "node --test",
+    "admin:create": "node --env-file=.env.local scripts/admin-account.js create",
+    "admin:reset": "node --env-file=.env.local scripts/admin-account.js reset",
+    "seed:demo": "node --env-file=.env.local scripts/seed-demo.js",
+    "check:secrets": "node scripts/check-secrets.js",
+    "setup:hooks": "git config core.hooksPath .githooks"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.0"
+  }
+}

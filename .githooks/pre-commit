@@ -1,0 +1,3 @@
+#!/bin/sh
+# 커밋 전에 비밀 키 모양 문자열이 들어가지 않았는지 검사한다. 설치: npm run setup:hooks
+node scripts/check-secrets.js

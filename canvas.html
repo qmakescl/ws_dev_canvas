@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>기능 캔버스 — 내 캔버스</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div style="min-width: 0;">
+      <div class="topbar__title" id="ws-title">기능 캔버스</div>
+      <div class="topbar__sub" id="me"></div>
+    </div>
+    <div class="topbar__actions">
+      <a class="btn btn--sm" id="result-link" hidden>결과 보기</a>
+    </div>
+  </header>
+
+  <main class="page stack" id="main">
+    <div id="closed" class="notice notice--warn" hidden>작성이 마감되었어요. 지금은 볼 수만 있어요.</div>
+
+    <section class="panel stack">
+      <div class="field">
+        <label for="tagline">내가 만들고 싶은 서비스 (한 줄, 선택)</label>
+        <div class="row" style="flex-wrap: nowrap;">
+          <input id="tagline" type="text" maxlength="60" placeholder="예: 대학생 스트레스 자가점검 앱">
+          <button class="btn" id="tagline-save" type="button">저장</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="stack" aria-labelledby="cats-title">
+      <div class="row">
+        <h2 id="cats-title" style="margin: 0;">내 대분류와 기능</h2>
+        <span class="spacer"></span>
+        <button class="btn btn--sm" id="add-cat" type="button">＋ 대분류</button>
+      </div>
+      <div id="empty" class="panel panel--soft" hidden>
+        <p><strong>대분류부터 만들어 보세요.</strong> 아래 예시를 눌러 바로 시작하거나, ‘＋ 대분류’로 직접 이름을 지어도 됩니다.</p>
+      </div>
+      <div id="examples-wrap" hidden>
+        <div class="muted small" style="margin-bottom: 6px;">예시 대분류 — 눌러서 추가(그대로 쓰지 않아도 돼요)</div>
+        <div class="chips" id="examples"></div>
+      </div>
+      <div id="cats" class="stack"></div>
+    </section>
+
+    <details class="panel panel--soft">
+      <summary><strong>작성 예시 보기</strong> <span class="muted small">— 외향성 테스트 앱이라면</span></summary>
+      <div class="table-wrap" style="margin-top: 12px;">
+        <table class="table">
+          <thead><tr><th>대분류</th><th>기능(소분류)</th><th>대상 사용자</th><th>설명</th></tr></thead>
+          <tbody>
+            <tr><td>로그인</td><td>아이디·비밀번호로 가입</td><td>일반사용자</td><td>연령·성별은 받지 않음</td></tr>
+            <tr><td>측정·응답</td><td>한 화면에 한 문항</td><td>일반사용자, 방문자</td><td>휴대폰에서 스크롤 없이 응답</td></tr>
+            <tr><td>결과·피드백</td><td>반 평균과 내 점수 비교</td><td>일반사용자</td><td>응답 마감 후에만 공개</td></tr>
+            <tr><td>데이터·관리</td><td>연구자용 CSV 내려받기</td><td>관리자</td><td>개인 식별 정보 제외</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </main>
+
+  <nav class="bottombar">
+    <a class="btn" id="download">내 것 내려받기 (.md)</a>
+  </nav>
+  <script type="module" src="/app/canvas.js"></script>
+</body>
+</html>
