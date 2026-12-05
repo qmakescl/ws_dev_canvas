@@ -1,7 +1,9 @@
-// 관리자 대시보드: 모든 포스트잇을 열(대시보드 대분류)로 모아 보고, 합치고·빼고·결론을 단다.
+// 관리자 대시보드: 모든 포스트잇을 마인드맵(기본)·칸반·사람별·결론별로 모아 보고, 합치고·빼고·결론(확정·보류·제외)을 단다.
+// 마인드맵 노드를 누르면 오른쪽 상세 패널에 그 노드의 내용과 정리 도구가 나온다.
 // 정리 동작은 모두 /api/admin/arrange로 보내고, 응답으로 온 새 대시보드 자료로 다시 그린다.
 import { api, h, $, param, dialog, confirmBox, toast, showError, poll, colorClass, DECISION_LABEL, AUDIENCES, audienceBadges } from './common.js';
 import { requireAdmin, adminTopbar } from './admin-common.js';
+import { buildModel, layout, drawMap } from './mindmap.js';
 
 await requireAdmin();
 const code = (param('w') || '').toUpperCase();
@@ -9,7 +11,11 @@ const enc = encodeURIComponent(code);
 
 let data = null;
 let lastJson = '';
-let view = 'columns';
+let view = 'map';
+let selectedNode = { type: 'root' };   // 상세 패널에 보이는 노드 {type:'root'|'column'|'group'|'note', id}
+let panelOpen = false;
+const collapsed = new Set();           // 마인드맵에서 접은 열 id
+let zoom = null;                       // null이면 처음 그릴 때 화면에 맞춘다
 const selected = new Set();        // 'note:<id>' | 'group:<id>'
 const selectedCols = new Set();    // 열 id
 const expanded = new Set();        // 펼친 그룹 id
@@ -18,6 +24,7 @@ let dragging = null;               // { kind: 'item'|'col', key }
 adminTopbar({ actions: [h('a', { class: 'btn btn--sm', href: `/admin/workshop.html?w=${enc}` }, '설정')] });
 $('#csv').href = `/api/admin/export?w=${enc}&format=csv`;
 $('#md').href = `/api/admin/export?w=${enc}&format=md`;
+$('#spec').href = `/api/admin/export?w=${enc}&format=spec`;
 
 // ---------- 서버 ----------
 async function load(force = false) {
@@ -89,9 +96,240 @@ function render() {
 
   const box = $('#view');
   const scroll = box.querySelector('.board')?.scrollLeft || 0;
-  box.replaceChildren(view === 'people' ? renderPeople() : view === 'decisions' ? renderDecisions() : renderBoard());
+  const mapWrap = box.querySelector('.map-wrap');
+  const mapScroll = mapWrap ? [mapWrap.scrollLeft, mapWrap.scrollTop] : null;
+  box.replaceChildren(view === 'map' ? renderMap() : view === 'people' ? renderPeople() : view === 'decisions' ? renderDecisions() : renderBoard());
   const board = box.querySelector('.board');
   if (board) board.scrollLeft = scroll;
+  const wrap = box.querySelector('.map-wrap');
+  if (wrap && mapScroll) [wrap.scrollLeft, wrap.scrollTop] = mapScroll;
+  renderDetail();
+}
+
+// ----- 마인드맵(기본) -----
+let lastLayout = null;
+function fitZoom(L, wrap) {
+  const w = wrap.clientWidth - 8;
+  const hgt = wrap.clientHeight - 8;
+  return Math.max(0.35, Math.min(1.25, w / L.W, hgt / L.H));
+}
+
+function applyZoom() {
+  const stage = $('.map-stage');
+  if (!stage || !lastLayout) return;
+  stage.style.width = `${lastLayout.W * zoom}px`;
+  stage.style.height = `${lastLayout.H * zoom}px`;
+  stage.firstChild.style.transform = `scale(${zoom})`;
+  $('#zoom-label').textContent = `${Math.round(zoom * 100)}%`;
+}
+
+function renderMap() {
+  const model = buildModel(data, { noteVisible, confirmedOnly: $('#adopted-only').checked, collapsed });
+  if (!model.cols.length) {
+    return h('div', { class: 'panel muted' }, $('#adopted-only').checked
+      ? '아직 확정한 소분류가 없어요. 노드를 눌러 오른쪽 패널에서 「확정」을 고르세요.'
+      : data.columns.length ? '조건에 맞는 포스트잇이 없어요.' : '아직 참가자가 만든 대분류가 없어요.');
+  }
+  const L = layout(model);
+  lastLayout = L;
+  const canvas = drawMap(model, L, {
+    select: (node) => selectNode(node),
+    isSelected: (node) => panelOpen && selectedNode.type === node.type && selectedNode.id === node.id,
+    toggle: (id) => { collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id); render(); },
+    leafDraggable: (el, leaf) => makeDraggable(el, `${leaf.type}:${leaf.id}`),
+    colDraggable: (el, col) => mapColumnDraggable(el, col),
+  });
+  const stage = h('div', { class: 'map-stage' }, canvas);
+  if (zoom !== null) {   // 다시 그릴 때 배율·스크롤이 튀지 않도록 바로 크기를 잡는다
+    stage.style.width = `${L.W * zoom}px`;
+    stage.style.height = `${L.H * zoom}px`;
+    canvas.style.transform = `scale(${zoom})`;
+  }
+  const wrap = h('div', { class: 'map-wrap', tabindex: '0', 'aria-label': '기능 마인드맵' }, stage);
+  const tools = h('div', { class: 'map-tools' },
+    h('button', { type: 'button', class: 'btn btn--sm', 'aria-label': '축소', onclick: () => { zoom = Math.max(0.3, zoom - 0.1); applyZoom(); } }, '−'),
+    h('span', { id: 'zoom-label', class: 'small', style: 'min-width:3.2em;text-align:center' }),
+    h('button', { type: 'button', class: 'btn btn--sm', 'aria-label': '확대', onclick: () => { zoom = Math.min(2, zoom + 0.1); applyZoom(); } }, '+'),
+    h('button', { type: 'button', class: 'btn btn--sm', onclick: () => { zoom = fitZoom(L, wrap); applyZoom(); } }, '화면에 맞춤'),
+    h('button', { type: 'button', class: 'btn btn--sm ctl', onclick: () => { const all = collapsed.size === 0; collapsed.clear(); if (all) data.columns.forEach((c) => collapsed.add(c.id)); render(); } },
+      collapsed.size ? '모두 펼치기' : '모두 접기'),
+    h('span', { class: 'map-legend small muted' }, '✓ 확정 · ‖ 보류 · ✕ 제외 · ⚙관리자 ✦스태프 ●일반사용자 ○방문자 · ×N 묶인 포스트잇 수'),
+  );
+  const el = h('div', { class: 'map' }, tools, wrap);
+  // 화면에 붙은 뒤 크기를 재서 첫 배율을 정한다
+  requestAnimationFrame(() => { if (zoom === null) zoom = fitZoom(L, wrap); applyZoom(); });
+  return el;
+}
+
+function mapColumnDraggable(el, col) {
+  el.setAttribute('draggable', 'true');
+  el.addEventListener('dragstart', (e) => { dragging = { kind: 'col', id: col.id }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', col.id); });
+  el.addEventListener('dragend', () => { dragging = null; clearDrop(); });
+  el.addEventListener('dragover', (e) => { if (dragging?.kind === 'col' && dragging.id !== col.id) { e.preventDefault(); el.classList.add('is-drop'); } });
+  el.addEventListener('dragleave', () => el.classList.remove('is-drop'));
+  el.addEventListener('drop', (e) => {
+    if (dragging?.kind !== 'col' || dragging.id === col.id) return;
+    e.preventDefault();
+    const src = dragging.id;
+    dragging = null;
+    clearDrop();
+    arrange({ action: 'merge_columns', column_ids: [col.id, src] }, `「${col.name}」 대분류로 합쳤어요`);
+  });
+}
+
+// ----- 상세 패널 -----
+function setPanel(open) {
+  if (panelOpen !== open) zoom = null;   // 패널이 열리고 닫히면 지도 폭이 바뀌므로 다시 맞춘다
+  panelOpen = open;
+}
+
+function selectNode(node) {
+  selectedNode = node;
+  setPanel(true);
+  render();
+}
+
+function unitOf(node) {
+  if (node.type === 'group') {
+    const g = data.groups.find((x) => x.id === node.id);
+    return g && { type: 'group', id: g.id, label: g.label, decision: g.decision, audiences: g.audiences, notes: g.notes, column_id: g.column_id, group: g };
+  }
+  if (node.type === 'note') {
+    const n = data.notes.find((x) => x.id === node.id);
+    if (!n) return null;
+    if (n.group_id) return unitOf({ type: 'group', id: n.group_id });
+    return { type: 'note', id: n.id, label: n.title, decision: n.decision, audiences: n.audiences, notes: [n], column_id: n.column_id };
+  }
+  return null;
+}
+
+function unitsOfColumn(colId) {
+  return [
+    ...data.groups.filter((g) => g.column_id === colId).map((g) => unitOf({ type: 'group', id: g.id })),
+    ...data.notes.filter((n) => !n.group_id && n.column_id === colId).map((n) => unitOf({ type: 'note', id: n.id })),
+  ];
+}
+
+function decisionButtons(u) {
+  const set = (d) => noteAction({ action: 'decision', type: u.type, id: u.id, decision: d }, d ? `「${u.label}」 ${DECISION_LABEL[d]}` : '결론을 지웠어요');
+  return h('div', { class: 'decide', role: 'group', 'aria-label': `${u.label} 결론` },
+    ...[['adopt', '✓ 확정'], ['hold', '‖ 보류'], ['drop', '✕ 제외'], [null, '미정']].map(([d, l]) => h('button', {
+      type: 'button', class: `decide__btn${d ? ` decide__btn--${d}` : ''}`, 'aria-pressed': String((u.decision || null) === d), onclick: () => set(d),
+    }, l)));
+}
+
+function renderDetail() {
+  const panel = $('#detail');
+  panel.hidden = !(panelOpen && view === 'map');
+  document.body.classList.toggle('has-detail', !panel.hidden);
+  document.body.classList.toggle('view-map', view === 'map');
+  if (panel.hidden) return;
+  const top = document.body.classList.contains('present') ? 0 : $('#topbar').getBoundingClientRect().height;
+  panel.style.top = `${top}px`;
+  let body;
+  if (selectedNode.type === 'column') {
+    const col = data.columns.find((c) => c.id === selectedNode.id);
+    body = col ? detailColumn(col) : null;
+  } else if (selectedNode.type === 'group' || selectedNode.type === 'note') {
+    const u = unitOf(selectedNode);
+    if (u && u.type !== selectedNode.type) selectedNode = { type: u.type, id: u.id }; // 합쳐져 그룹이 된 경우
+    body = u ? detailUnit(u) : null;
+  }
+  if (!body) { selectedNode = { type: 'root' }; body = detailRoot(); }
+  panel.replaceChildren(
+    h('div', { class: 'detail__head' },
+      h('span', { class: 'muted small' }, { root: '워크숍', column: '대분류', group: '소분류 · 그룹', note: '소분류' }[selectedNode.type]),
+      h('span', { class: 'spacer' }),
+      h('button', { type: 'button', class: 'icon-btn', 'aria-label': '상세 닫기', onclick: () => { setPanel(false); render(); } }, '✕')),
+    body);
+}
+
+function detailRoot() {
+  const units = data.columns.flatMap((c) => unitsOfColumn(c.id));
+  const n = (d) => units.filter((u) => (u.decision || null) === d).length;
+  return h('div', { class: 'detail__body' },
+    h('h2', {}, data.workshop.title),
+    h('p', { class: 'muted small' }, `참가자 ${data.summary.participants}명 · 포스트잇 ${data.summary.notes}장 · 대분류 ${data.columns.length}개 · 소분류 ${units.length}개`),
+    h('div', { class: 'detail__stats' },
+      h('span', { class: 'badge badge--adopt' }, `확정 ${n('adopt')}`), h('span', { class: 'badge badge--hold' }, `보류 ${n('hold')}`),
+      h('span', { class: 'badge badge--drop', style: 'text-decoration:none' }, `제외 ${n('drop')}`), h('span', { class: 'badge' }, `미정 ${n(null)}`)),
+    h('p', { class: 'small' }, '대분류나 소분류 노드를 누르면 여기에서 내용을 보고 확정·보류·제외를 정할 수 있어요. 노드를 다른 노드 위로 끌어 놓으면 합쳐집니다.'),
+    data.workshop.conclusion_memo && h('div', { class: 'detail__memo' }, h('strong', {}, '결론 메모'), h('p', {}, data.workshop.conclusion_memo)),
+    h('a', { class: 'btn btn--admin btn--block ctl', href: `/api/admin/export?w=${enc}&format=spec` }, `확정한 기능 구성 내려받기 (.md · ${n('adopt')}개)`),
+    h('p', { class: 'hint ctl' }, 'PRD를 만들 때 이 파일을 작업 폴더에 넣고 "기능구성 파일을 반영해서 PRD 만들어 줘"라고 요청하세요.'));
+}
+
+function detailColumn(col) {
+  const index = data.columns.indexOf(col);
+  const units = unitsOfColumn(col.id).sort((a, b) => b.notes.length - a.notes.length);
+  const others = data.columns.filter((c) => c.id !== col.id);
+  const undecided = units.filter((u) => !u.decision);
+  return h('div', { class: `detail__body ${colorClass(index)}` },
+    h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('span', { class: 'cat__dot' }), h('h2', { style: 'margin:0; flex:1' }, col.name),
+      h('button', { type: 'button', class: 'btn btn--sm ctl', onclick: () => renameColumn(col) }, '이름 바꾸기')),
+    audienceBadges(col.audiences, { prefix: '대상 사용자' }),
+    h('p', { class: 'muted small' }, `소분류 ${units.length}개 · 포스트잇 ${data.notes.filter((n) => n.column_id === col.id).length}장`),
+    h('h3', {}, '소분류'),
+    h('ul', { class: 'detail__list' }, units.map((u) => h('li', {},
+      h('button', { type: 'button', class: 'linklike', onclick: () => selectNode({ type: u.type, id: u.id }) }, u.label),
+      u.notes.length > 1 && h('span', { class: 'badge badge--count' }, u.notes.length),
+      u.decision && h('span', { class: `badge badge--${u.decision}` }, DECISION_LABEL[u.decision])))),
+    undecided.length ? h('button', { type: 'button', class: 'btn btn--sm', onclick: async () => {
+      if (!(await confirmBox('미정 소분류 모두 확정', [`「${col.name}」의 미정 소분류 ${undecided.length}개를 모두 확정할까요?`], '모두 확정', false))) return;
+      for (const u of undecided) await noteAction({ action: 'decision', type: u.type, id: u.id, decision: 'adopt' });
+      toast(`${undecided.length}개를 확정했어요`);
+    } }, `미정 ${undecided.length}개 모두 확정`) : null,
+    h('h3', { class: 'ctl' }, '참가자가 쓴 대분류'),
+    h('div', { class: 'col__members ctl' }, col.categories.map((c) => h('button', {
+      type: 'button', class: `member${c.pinned ? ' is-pinned' : ''}`, onclick: () => categoryMenu(c, col, others),
+    }, c.name, h('span', { class: 'nick muted' }, ` · ${c.nickname}`)))),
+    others.length ? h('div', { class: 'ctl', style: 'margin-top:14px' },
+      h('label', { for: 'merge-col' }, '다른 대분류를 이 대분류로 합치기'),
+      h('div', { class: 'row', style: 'flex-wrap:nowrap' },
+        h('select', { id: 'merge-col' }, h('option', { value: '' }, '— 고르기 —'), others.map((o) => h('option', { value: o.id }, o.name))),
+        h('button', { type: 'button', class: 'btn btn--sm', onclick: () => {
+          const to = $('#merge-col').value;
+          if (to) arrange({ action: 'merge_columns', column_ids: [col.id, to] }, '대분류를 합쳤어요');
+        } }, '합치기'))) : null,
+    h('div', { class: 'row ctl', style: 'margin-top:14px' },
+      h('button', { type: 'button', class: 'btn btn--sm', disabled: index === 0, onclick: () => arrange({ action: 'move_column', column_id: col.id, dir: 'left' }) }, '◀ 순서 앞으로'),
+      h('button', { type: 'button', class: 'btn btn--sm', disabled: index === data.columns.length - 1, onclick: () => arrange({ action: 'move_column', column_id: col.id, dir: 'right' }) }, '순서 뒤로 ▶')));
+}
+
+function detailUnit(u) {
+  const col = data.columns.find((c) => c.id === u.column_id);
+  const index = data.columns.indexOf(col);
+  const people = new Set(u.notes.map((n) => n.participant_id)).size;
+  const others = data.columns.map((c) => ({ c, units: unitsOfColumn(c.id).filter((x) => !(x.type === u.type && x.id === u.id)) })).filter((x) => x.units.length);
+  return h('div', { class: `detail__body ${colorClass(Math.max(index, 0))}` },
+    col && h('button', { type: 'button', class: 'linklike small', onclick: () => selectNode({ type: 'column', id: col.id }) }, `← ${col.name}`),
+    h('div', { class: 'row', style: 'flex-wrap:nowrap; align-items:flex-start' }, h('h2', { style: 'margin:4px 0 0; flex:1' }, u.label),
+      u.type === 'group' && h('button', { type: 'button', class: 'btn btn--sm ctl', onclick: () => renameGroup(u.group) }, '이름 바꾸기')),
+    h('p', { class: 'muted small' }, `${people}명 · 포스트잇 ${u.notes.length}장${u.type === 'group' ? ' (그룹)' : ''}`),
+    audienceBadges(u.audiences, { prefix: '대상 사용자' }),
+    h('h3', {}, '결론'),
+    decisionButtons(u),
+    h('h3', {}, u.notes.length > 1 ? '묶인 포스트잇' : '포스트잇'),
+    h('div', { class: 'detail__notes' }, u.notes.map((n) => h('article', { class: `note detail__note${n.is_hidden ? ' is-hidden' : ''}` },
+      h('div', { class: 'note__title' }, n.title),
+      n.body && h('div', { class: 'note__body' }, n.body),
+      h('div', { class: 'note__meta' }, h('span', { class: 'nick' }, n.nickname), h('span', { class: 'nick' }, '·'), h('span', {}, n.category_name),
+        audienceBadges(n.audiences), n.edited && h('span', { class: 'badge badge--edited' }, '수정됨'), n.is_hidden && h('span', { class: 'badge' }, '숨김')),
+      h('div', { class: 'row ctl', style: 'margin-top:6px' },
+        u.type === 'group' && h('button', { type: 'button', class: 'mini', onclick: () => arrange({ action: 'remove_from_group', note_id: n.id }, '그룹에서 뺐어요') }, '그룹에서 빼기'),
+        h('button', { type: 'button', class: 'mini', onclick: () => noteAction({ action: 'hide', note_id: n.id, hidden: !n.is_hidden }) }, n.is_hidden ? '보이기' : '숨기기'))))),
+    others.length ? h('div', { class: 'ctl', style: 'margin-top:14px' },
+      h('label', { for: 'merge-unit' }, '같은 기능인 다른 소분류를 여기로 합치기'),
+      h('div', { class: 'row', style: 'flex-wrap:nowrap' },
+        h('select', { id: 'merge-unit' }, h('option', { value: '' }, '— 고르기 —'),
+          others.map(({ c, units }) => h('optgroup', { label: c.name }, units.map((x) => h('option', { value: `${x.type}:${x.id}` }, `${x.label}${x.notes.length > 1 ? ` (×${x.notes.length})` : ''}`))))),
+        h('button', { type: 'button', class: 'btn btn--sm', onclick: () => {
+          const v = $('#merge-unit').value;
+          if (!v) return;
+          const [type, id] = v.split(':');
+          arrange({ action: 'merge_notes', items: [{ type: u.type, id: u.id }, { type, id }], label: u.label }, '합쳤어요');
+        } }, '합치기'))) : null,
+    u.type === 'group' && h('button', { type: 'button', class: 'btn btn--sm btn--danger ctl', style: 'margin-top:14px', onclick: () => dissolveGroup(u.group) }, '그룹 풀기'));
 }
 
 function renderSummary() {
@@ -119,7 +357,11 @@ function renderToolbar() {
   else if (cols) { merge.disabled = cols < 2; merge.textContent = `열 합치기 (${cols})`; $('#sel-info').textContent = cols < 2 ? '열을 하나 더 고르세요' : ''; }
   else if (items) { merge.disabled = items < 2; merge.textContent = `포스트잇 합치기 (${items})`; $('#sel-info').textContent = items < 2 ? '하나 더 고르세요' : ''; }
   else { merge.disabled = true; merge.textContent = '합치기'; $('#sel-info').textContent = ''; }
-  $('#clear').hidden = !(cols || items);
+  $('#clear').hidden = !(cols || items) || view === 'map';
+  for (const el of document.querySelectorAll('.only-board')) el.hidden = view === 'map';
+  for (const el of document.querySelectorAll('.only-map')) el.hidden = view !== 'map';
+  const adopted = data.groups.filter((g) => g.decision === 'adopt').length + data.notes.filter((n) => !n.group_id && n.decision === 'adopt' && !n.is_hidden).length;
+  $('#spec').textContent = `기능 구성 .md (확정 ${adopted})`;
   const undo = $('#undo');
   undo.disabled = !data.can_undo;
   undo.title = data.can_undo ? `되돌리기: ${data.undo_label}` : '되돌릴 동작이 없어요';
@@ -306,7 +548,7 @@ function renderDecisions() {
     ...data.groups.filter((g) => !$('#aud').value || g.audiences.includes($('#aud').value)).map((g) => ({ type: 'group', id: g.id, label: g.label, count: g.notes.length, decision: g.decision, column_id: g.column_id, audiences: g.audiences })),
     ...data.notes.filter((n) => !n.group_id && !n.is_hidden && noteVisible(n)).map((n) => ({ type: 'note', id: n.id, label: n.title, count: 1, decision: n.decision, column_id: n.column_id, nickname: n.nickname, audiences: n.audiences })),
   ];
-  const lanes = [['adopt', '채택'], ['hold', '보류'], ['drop', '제외'], [null, '미정']];
+  const lanes = [['adopt', '확정'], ['hold', '보류'], ['drop', '제외'], [null, '미정']];
   return h('div', { class: 'lanes' }, lanes.map(([d, label]) => {
     const list = units.filter((u) => (u.decision || null) === d).sort((a, b) => b.count - a.count);
     return h('section', { class: 'lane' },
@@ -382,7 +624,7 @@ async function mergeSelected() {
 // ---------- 도구 모음 ----------
 for (const b of document.querySelectorAll('.seg button')) b.addEventListener('click', () => { view = b.dataset.view; render(); });
 $('#aud').replaceChildren(h('option', { value: '' }, '모든 대상 사용자'), ...AUDIENCES.map(([v, l]) => h('option', { value: v }, l)));
-for (const id of ['#q', '#who', '#aud', '#loose']) $(id).addEventListener('input', () => render());
+for (const id of ['#q', '#who', '#aud', '#loose', '#adopted-only']) $(id).addEventListener('input', () => render());
 $('#merge').addEventListener('click', mergeSelected);
 $('#clear').addEventListener('click', () => { selected.clear(); selectedCols.clear(); render(); });
 $('#undo').addEventListener('click', () => arrange({ action: 'undo' }, '되돌렸어요'));
@@ -393,10 +635,13 @@ $('#memo-save').addEventListener('click', async () => {
   $('#memo').dataset.dirty = '';
   $('#memo-state').textContent = '';
 });
-const setPresent = (on) => { document.body.classList.toggle('present', on); if (on) view = 'columns'; render(); };
+const setPresent = (on) => { document.body.classList.toggle('present', on); zoom = null; render(); };
 $('#present').addEventListener('click', () => setPresent(true));
 $('#present-exit').addEventListener('click', () => setPresent(false));
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('present') && !document.querySelector('dialog[open]')) setPresent(false); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (panelOpen) { setPanel(false); render(); } else if (document.body.classList.contains('present')) setPresent(false);
+});
 
 try {
   await load(true);

@@ -82,12 +82,72 @@
     body.present .present-head { display: flex !important; }
     .present-head { display: none; align-items: center; gap: 12px; margin-bottom: 14px; }
     .present-head h1 { margin: 0; }
+    /* ----- 마인드맵 ----- */
+    .map { display: flex; flex-direction: column; gap: 8px; }
+    .map-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .map-legend { margin-left: 8px; }
+    .map-wrap { position: relative; display: flex; overflow: auto; height: calc(100vh - 260px); min-height: 420px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-l); }
+    body.present .map-wrap { height: calc(100vh - 110px); }
+    body.view-map #summary { display: none; }
+    .map-stage { position: relative; margin: auto; flex-shrink: 0; }
+    .map-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+    .map-lines { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+    .map-line { fill: none; stroke: color-mix(in srgb, var(--note) 40%, var(--border-strong)); stroke-width: 1.5; }
+    .map-line--main { stroke-width: 3.5; stroke: color-mix(in srgb, var(--note) 25%, var(--text-muted)); }
+    .map-node { position: absolute; display: flex; align-items: center; gap: 6px; font: inherit; color: var(--text); cursor: pointer; text-align: left; border: 1px solid var(--note-edge); }
+    .map-node:focus-visible { outline: 3px solid var(--admin); outline-offset: 2px; }
+    .map-node__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .map-node--root { justify-content: center; text-align: center; background: var(--admin); color: #fff; border: 0; border-radius: var(--radius-l); font-size: 1.15rem; font-weight: 700; padding: 0 16px; box-shadow: var(--shadow); }
+    .map-node--root .map-node__label { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+    .map-node--col { background: var(--note); border-radius: var(--radius); padding: 0 12px; font-weight: 700; box-shadow: 0 1px 0 var(--note-edge), 0 6px 14px -8px rgba(0,0,0,.25); }
+    .map-node--leaf { background: var(--surface); border-radius: 999px; padding: 0 12px; font-size: .9rem; border-color: color-mix(in srgb, var(--note) 70%, var(--border-strong)); }
+    .map-node--leaf:hover, .map-node--col:hover { border-color: var(--admin); }
+    .map-node--leaf.is-adopt { background: var(--ok-soft); border: 2px solid var(--ok); font-weight: 600; }
+    .map-node--leaf.is-hold { background: var(--warn-soft); border-style: dashed; border-color: var(--warn); }
+    .map-node--leaf.is-drop { color: var(--text-muted); background: var(--surface-2); }
+    .map-node--leaf.is-drop .map-node__label { text-decoration: line-through; }
+    .map-node--leaf.is-hidden { opacity: .45; }
+    .map-node.is-selected { outline: 3px solid var(--admin); outline-offset: 2px; }
+    .map-node.is-drop { outline: 3px dashed var(--admin); outline-offset: 2px; }
+    .map-node__count { font-size: .76rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--text) 10%, transparent); white-space: nowrap; }
+    .map-node__decision { font-weight: 800; }
+    .is-adopt .map-node__decision { color: var(--ok); }
+    .is-hold .map-node__decision { color: var(--warn); }
+    .map-node__aud { font-size: .72rem; color: var(--text-muted); letter-spacing: 1px; white-space: nowrap; }
+    .map-toggle { position: absolute; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--surface); font: inherit; font-size: .85rem; line-height: 1; cursor: pointer; color: var(--text-muted); padding: 0; }
+    .map-toggle:hover { color: var(--text); border-color: var(--admin); }
+
+    /* ----- 노드 상세 패널 ----- */
+    .detail { position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 92vw); background: var(--surface); border-left: 1px solid var(--border); box-shadow: -8px 0 24px -12px rgba(0,0,0,.25); overflow-y: auto; z-index: 20; padding: 14px 18px 28px; }
+    body.has-detail main.dash { margin-right: min(400px, 92vw); }
+    .detail__head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .detail__body h2 { font-size: 1.25rem; line-height: 1.35; }
+    .detail__body h3 { font-size: .9rem; margin: 18px 0 6px; color: var(--text-muted); }
+    .detail__body .aud { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+    .detail__stats { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+    .detail__memo { background: var(--surface-2); border-radius: var(--radius); padding: 10px 12px; margin: 12px 0; white-space: pre-wrap; }
+    .detail__memo p { margin: 4px 0 0; }
+    .detail__list { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 4px; }
+    .detail__list li { display: flex; align-items: center; gap: 6px; }
+    .detail__notes { display: grid; gap: 10px; }
+    .detail__note { padding: 10px 12px; }
+    .detail__note.is-hidden { opacity: .55; }
+    .linklike { border: 0; background: none; padding: 2px 0; font: inherit; color: var(--admin); cursor: pointer; text-align: left; }
+    .linklike:hover { text-decoration: underline; }
+    .decide { display: flex; border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; }
+    .decide__btn { flex: 1; border: 0; border-right: 1px solid var(--border); background: var(--surface); min-height: 42px; font: inherit; font-weight: 600; cursor: pointer; color: var(--text); }
+    .decide__btn:last-child { border-right: 0; }
+    .decide__btn[aria-pressed="true"] { background: var(--text-muted); color: #fff; }
+    .decide__btn--adopt[aria-pressed="true"] { background: var(--ok); }
+    .decide__btn--hold[aria-pressed="true"] { background: var(--warn); }
+    .decide__btn--drop[aria-pressed="true"] { background: var(--danger); }
+    body.present .detail { font-size: 17px; }
   </style>
 </head>
 <body>
   <header id="topbar" class="topbar topbar--admin"></header>
   <main class="dash">
-    <div class="present-head"><h1 id="present-title"></h1><span class="spacer"></span><button class="btn btn--sm" id="present-exit" type="button">발표 모드 끝내기 (Esc)</button></div>
+    <div class="present-head"><h1 id="present-title"></h1><span class="spacer"></span><button class="btn btn--sm" id="present-exit" type="button">발표 모드 끝내기</button></div>
 
     <section id="summary" class="panel" style="padding: 14px; margin-bottom: 12px;">
       <div class="kpis" id="kpis"></div>
@@ -96,22 +156,25 @@
 
     <div class="toolbar" role="toolbar" aria-label="대시보드 도구">
       <div class="seg" role="group" aria-label="보기">
-        <button type="button" data-view="columns" aria-pressed="true">대분류별</button>
+        <button type="button" data-view="map" aria-pressed="true">마인드맵</button>
+        <button type="button" data-view="columns" aria-pressed="false">칸반</button>
         <button type="button" data-view="people" aria-pressed="false">사람별</button>
         <button type="button" data-view="decisions" aria-pressed="false">결론별</button>
       </div>
       <input type="text" id="q" placeholder="글자 검색" aria-label="글자 검색">
       <select id="who" aria-label="닉네임으로 거르기"><option value="">모든 참가자</option></select>
       <select id="aud" aria-label="대상 사용자로 거르기"></select>
-      <label class="check"><input type="checkbox" id="loose"> 묶지 않은 것만</label>
+      <label class="check only-board"><input type="checkbox" id="loose"> 묶지 않은 것만</label>
+      <label class="check only-map"><input type="checkbox" id="adopted-only"> 확정만 보기</label>
       <span class="spacer"></span>
-      <span class="sel-info" id="sel-info"></span>
-      <button class="btn btn--sm btn--admin" id="merge" type="button" disabled>합치기</button>
+      <span class="sel-info only-board" id="sel-info"></span>
+      <button class="btn btn--sm btn--admin only-board" id="merge" type="button" disabled>합치기</button>
       <button class="btn btn--sm" id="clear" type="button" hidden>선택 해제</button>
       <button class="btn btn--sm" id="undo" type="button" disabled>↶ 되돌리기</button>
       <button class="btn btn--sm" id="present" type="button">발표 모드</button>
       <a class="btn btn--sm" id="csv">CSV</a>
-      <a class="btn btn--sm" id="md">MD</a>
+      <a class="btn btn--sm" id="md" title="모든 포스트잇 정리(진행자용)">MD</a>
+      <a class="btn btn--sm btn--admin" id="spec" title="확정한 소분류로 만든 기능 구성 — PRD 만들 때 함께 넣는 파일">기능 구성 .md</a>
       <button class="btn btn--sm btn--ghost" id="refresh" type="button" title="새로고침">⟳ <span class="small muted" id="updated"></span></button>
     </div>
 
@@ -123,6 +186,7 @@
 
     <div id="view"></div>
   </main>
+  <aside id="detail" class="detail" aria-label="노드 상세" hidden></aside>
   <script type="module" src="/app/dashboard.js"></script>
 </body>
 </html>

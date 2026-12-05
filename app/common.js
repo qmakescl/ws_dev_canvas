@@ -153,7 +153,7 @@ export function timeAgo(iso) {
   return new Date(iso).toLocaleDateString('ko-KR');
 }
 
-export const DECISION_LABEL = { adopt: '채택', hold: '보류', drop: '제외' };
+export const DECISION_LABEL = { adopt: '확정', hold: '보류', drop: '제외' };
 
 // 대상 사용자 — 서버(api/_lib/validate.js AUDIENCES)와 같은 값·순서
 export const AUDIENCES = [['admin', '관리자'], ['staff', '스태프'], ['user', '일반사용자'], ['visitor', '방문자']];

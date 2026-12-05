@@ -113,7 +113,96 @@ export function participantMarkdown(view) {
   return lines.join('\n');
 }
 
-const DECISION_KO = { adopt: '채택', hold: '보류', drop: '제외' };
+const DECISION_KO = { adopt: '확정', hold: '보류', drop: '제외' };
+
+// ---------- 기능 구성(확정한 노드만) — PRD 스킬(psy-service-prd)의 입력 ----------
+// 소분류 단위(unit) = 그룹 하나 또는 묶지 않은 포스트잇 한 장. 숨긴 포스트잇은 뺀다.
+export function featureUnits(view) {
+  const cols = [];
+  for (const col of view.columns) {
+    const units = [];
+    for (const g of view.groups.filter((x) => x.column_id === col.id)) {
+      const notes = g.notes.filter((n) => !n.is_hidden);
+      if (notes.length) units.push({ label: g.label, decision: g.decision, notes });
+    }
+    for (const n of view.notes.filter((x) => !x.group_id && x.column_id === col.id && !x.is_hidden)) {
+      units.push({ label: n.title, decision: n.decision, notes: [n] });
+    }
+    for (const u of units) {
+      u.audiences = unionAudiences(u.notes);
+      u.people = new Set(u.notes.map((n) => n.participant_id)).size;
+      u.bodies = [...new Set(u.notes.map((n) => (n.body || '').replace(/\s+/g, ' ').trim()).filter(Boolean))];
+      u.expressions = [...new Set(u.notes.map((n) => n.title))].filter((t) => t !== u.label);
+    }
+    units.sort((a, b) => b.notes.length - a.notes.length || a.label.localeCompare(b.label, 'ko'));
+    cols.push({ name: col.name, units });
+  }
+  return cols;
+}
+
+export function featureSpecMarkdown(view) {
+  const w = view.workshop;
+  const cols = featureUnits(view);
+  const all = cols.flatMap((c) => c.units.map((u) => ({ ...u, col: c.name })));
+  const count = (d) => all.filter((u) => (u.decision || null) === d).length;
+  const confirmed = cols.map((c) => ({ ...c, units: c.units.filter((u) => u.decision === 'adopt') })).filter((c) => c.units.length);
+  confirmed.forEach((c, i) => {
+    c.no = i + 1;
+    c.audiences = unionAudiences(c.units.flatMap((u) => u.notes));
+    c.units.forEach((u, j) => { u.code = `F${i + 1}-${j + 1}`; });
+  });
+  const visible = view.notes.filter((n) => !n.is_hidden);
+  const when = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
+  const featureCount = confirmed.reduce((s, c) => s + c.units.length, 0);
+  const L = [
+    `# 기능 구성 — ${w.title}`,
+    '',
+    `- 워크숍: ${w.title} (${w.code}) · 정리한 때: ${when}`,
+    `- 참가자 ${new Set(visible.map((n) => n.participant_id)).size}명이 낸 포스트잇 ${visible.length}장을 모아 정리했다.`,
+    `- 확정 기능 ${featureCount}개(대분류 ${confirmed.length}개) · 보류 ${count('hold')}개 · 제외 ${count('drop')}개 · 결론을 내지 않은 ${count(null)}개는 넣지 않았다.`,
+    '- 쓰는 법: 이 파일을 PRD 작업 폴더에 두고 "기능구성 파일을 반영해서 PRD 만들어 줘"라고 요청한다. psy-service-prd 스킬은 **확정 기능 → 6절 기능 요구사항(첫 버전)**, **보류 → 6절 (나중)**, **제외 → 8절 하지 않을 것 후보**, **대상 사용자 → 3절 사용자**로 쓴다.',
+    '',
+    '> 워크숍 참가자 여러 명의 아이디어를 모은 목록이다. 내 서비스에 맞지 않는 기능은 PRD에서 빼거나 나중으로 돌려도 된다.',
+    '',
+  ];
+  if (w.conclusion_memo) L.push('## 결론 메모', '', w.conclusion_memo, '');
+  if (!confirmed.length) {
+    L.push('## 확정 기능', '', '아직 확정한 기능이 없다. 대시보드에서 소분류를 「확정」으로 바꾼 뒤 다시 내려받는다.', '');
+  } else {
+    L.push('## 한눈에 보기', '', '| 대분류 | 대상 사용자 | 확정 기능 |', '| --- | --- | --- |');
+    for (const c of confirmed) L.push(`| ${c.no}. ${c.name} | ${aud(c.audiences) || '—'} | ${c.units.map((u) => `${u.code} ${u.label}`).join(', ')} |`);
+    L.push('', '## 대상 사용자별 확정 기능', '', '| 대상 사용자 | 기능 |', '| --- | --- |');
+    for (const [key, label] of Object.entries(AUDIENCE_LABEL)) {
+      const list = confirmed.flatMap((c) => c.units.filter((u) => u.audiences.includes(key)).map((u) => `${u.code} ${u.label}`));
+      if (list.length) L.push(`| ${label} | ${list.join(', ')} |`);
+    }
+    L.push('', '## 확정 기능 (첫 버전 후보)', '');
+    for (const c of confirmed) {
+      L.push(`### ${c.no}. ${c.name}`, '', `대상 사용자: ${aud(c.audiences) || '—'}`, '');
+      for (const u of c.units) {
+        L.push(`#### ${u.code}. ${u.label}`, '');
+        L.push(`- 대상 사용자: ${aud(u.audiences) || '—'}`);
+        L.push(`- 제안: ${u.people}명 (포스트잇 ${u.notes.length}장)`);
+        if (u.bodies.length) {
+          L.push('- 참가자 설명:');
+          for (const b of u.bodies) L.push(`  - ${b}`);
+        }
+        if (u.expressions.length) L.push(`- 같은 뜻의 다른 표현: ${u.expressions.join(', ')}`);
+        L.push('');
+      }
+    }
+  }
+  const listOf = (d, title, note) => {
+    const xs = all.filter((u) => u.decision === d);
+    if (!xs.length) return;
+    L.push(`## ${title}`, '', note, '');
+    for (const u of xs) L.push(`- ${u.col} › ${u.label}${u.audiences.length ? ` (${aud(u.audiences)})` : ''} — ${u.people}명`);
+    L.push('');
+  };
+  listOf('hold', '보류 (나중 버전 후보)', '첫 버전에는 넣지 않지만 다시 검토할 기능이다.');
+  listOf('drop', '제외 (하지 않을 것 후보)', '워크숍에서 빼기로 한 기능이다. PRD 8절에 이유와 함께 적을 수 있다.');
+  return L.join('\n');
+}
 
 export function dashboardMarkdown(view) {
   const L = [`# 기능 캔버스 정리 — ${view.workshop.title} (${view.workshop.code})`, ''];

@@ -286,6 +286,36 @@ test('내보내기 CSV·MD, 워크숍 삭제는 코드 확인 필요', async () 
   assert.equal((await a.get('/api/admin/dashboard?w=DEL-1')).status, 404);
 });
 
+test('기능 구성 .md: 확정만 F코드로, 보류·제외는 따로, 닉네임·미정·숨김은 없다', async () => {
+  const a = await adminClient();
+  let d = (await a.get('/api/admin/dashboard?w=DEMO')).data;
+  const loose = d.notes.filter((n) => !n.group_id && !n.decision);
+  const [hold, drop, adoptHidden, undecided] = loose;
+  await a.post('/api/admin/notes', { w: 'DEMO', action: 'decision', type: 'note', id: hold.id, decision: 'hold' });
+  await a.post('/api/admin/notes', { w: 'DEMO', action: 'decision', type: 'note', id: drop.id, decision: 'drop' });
+  await a.post('/api/admin/notes', { w: 'DEMO', action: 'decision', type: 'note', id: adoptHidden.id, decision: 'adopt' });
+  d = (await a.post('/api/admin/notes', { w: 'DEMO', action: 'hide', note_id: adoptHidden.id, hidden: true })).data;
+  const adopted = d.groups.filter((g) => g.decision === 'adopt');
+  assert.ok(adopted.length >= 1);
+
+  const r = await a.get('/api/admin/export?w=DEMO&format=spec');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /markdown/);
+  assert.match(decodeURIComponent(r.headers.get('content-disposition')), /기능구성_DEMO_/);
+  const md = r.data;
+  assert.match(md, /^# 기능 구성 — 시연용 워크숍/);
+  assert.match(md, /## 확정 기능/);
+  assert.match(md, /#### F\d+-1\. /);
+  for (const g of adopted) assert.ok(md.includes(g.label), g.label);
+  assert.match(md, /## 보류/);
+  assert.ok(md.split('## 보류')[1].includes(hold.title));
+  assert.match(md, /## 제외/);
+  assert.ok(md.split('## 제외')[1].includes(drop.title));
+  assert.ok(!md.includes(adoptHidden.title), '숨긴 포스트잇은 빠진다');
+  assert.ok(!md.includes(undecided.title), '미정은 빠진다');
+  for (const p of d.participants) assert.ok(!md.includes(p.nickname), `닉네임 ${p.nickname}`);
+});
+
 test('비밀번호 변경: 규칙 검사, 바꾸면 다른 세션이 끊긴다', async () => {
   const a = await adminClient();
   const b = await adminClient();
